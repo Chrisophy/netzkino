@@ -1,0 +1,47 @@
+name: Netzkino-Katalog
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: netzkino-katalog
+  cancel-in-progress: false
+
+jobs:
+  katalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Katalog vom Vortag holen
+        run: |
+          mkdir -p alt
+          if git ls-remote --exit-code --heads origin daten >/dev/null 2>&1; then
+            git fetch --depth=1 origin daten
+            git archive FETCH_HEAD | tar -x -C alt
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Katalog erzeugen
+        env:
+          NETZKINO_XFF: ${{ vars.NETZKINO_XFF }}
+        run: python netzkino_katalog.py --alt alt --aus katalog
+
+      - name: Zweig daten veröffentlichen
+        run: |
+          cd katalog
+          git init -q -b daten
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Netzkino-Katalog $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" daten
